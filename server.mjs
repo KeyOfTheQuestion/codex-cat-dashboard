@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { readDoubaoQuota } from './doubao.mjs';
 import { scanToday } from './usage.mjs';
 import { readWorkBuddyCredits } from './workbuddy.mjs';
 
@@ -141,7 +142,7 @@ async function refreshWorkBuddy() {
   setTimeout(refreshWorkBuddy, 60_000);
 }
 
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -163,8 +164,9 @@ const server = createServer((req, res) => {
       res.writeHead(403).end();
       return;
     }
+    const doubao = await readDoubaoQuota();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-      .end(JSON.stringify({ quota, tokenUsage, quotaError, tokenError, workBuddy }));
+      .end(JSON.stringify({ quota, tokenUsage, quotaError, tokenError, workBuddy, doubao }));
   } else if (!local) {
     res.writeHead(403).end();
   } else if (req.method === 'GET' && req.url === '/') {

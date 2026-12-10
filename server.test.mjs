@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,8 +11,12 @@ import { fileURLToPath } from 'node:url';
 
 const program = fileURLToPath(new URL('./server.mjs', import.meta.url));
 
-async function start(t, bind, token) {
+async function start(t, bind, token, doubaoSnapshot) {
   const directory = await mkdtemp(join(tmpdir(), 'codex-cat-server-'));
+  const doubaoFile = join(directory, 'doubao-quota.json');
+  if (doubaoSnapshot) {
+    await writeFile(doubaoFile, JSON.stringify(doubaoSnapshot));
+  }
   const child = spawn(process.execPath, [program], {
     env: {
       ...process.env,
@@ -21,6 +25,7 @@ async function start(t, bind, token) {
       CODEX_DISPLAY_TOKEN: token,
       CODEX_DISPLAY_CLI: join(directory, 'missing-codex'),
       CODEX_HOME: directory,
+      CODEX_DISPLAY_DOUBAO_FILE: doubaoFile,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -60,6 +65,14 @@ test('loopback defaults work and reject a remote Host without a token', { timeou
   assert.equal((await get(port, '/reminders.mjs')).status, 200);
   assert.equal((await get(port, '/api/usage')).status, 200);
   assert.equal((await get(port, '/api/usage', { Host: 'untrusted.example' })).status, 403);
+});
+
+test('usage exposes only the Doubao quota figures and their original capture time', { timeout: 5000 }, async t => {
+  const updatedAt = Date.UTC(2026, 0, 1);
+  const { port } = await start(t, '127.0.0.1', '', { remaining: 1200, used: 0, updatedAt, extra: 'ignored' });
+  const response = await get(port, '/api/usage');
+  assert.equal(response.status, 200);
+  assert.deepEqual(JSON.parse(response.body).doubao, { remaining: 1200, used: 0, updatedAt });
 });
 
 test('a non-loopback bind fails closed without a token', { timeout: 5000 }, async t => {

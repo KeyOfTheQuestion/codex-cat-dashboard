@@ -1,8 +1,11 @@
 import { execFile } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { restoreDashboardDevices, restoreMappings } from './adb-dashboard.mjs';
 
-const [adb, initialTransport, deviceSerial, ...ports] = process.argv.slice(2);
+const [adb, initialTransport, deviceSerial, ...selectedPorts] = process.argv.slice(2);
+const watchAll = initialTransport === '--all';
+const ports = watchAll ? process.argv.slice(4) : selectedPorts;
 const endpoints = ports.map(port => `tcp:${port}`);
 const exec = promisify(execFile);
 let preferredTransport = initialTransport;
@@ -34,19 +37,7 @@ async function restoreReverse() {
       continue;
     }
     preferredTransport = transport;
-    const mappings = await runAdb('-s', transport, 'reverse', '--list');
-    if (mappings !== null) {
-      const lines = mappings.split('\n');
-      for (const endpoint of endpoints) {
-        const hasMapping = lines.some(line => {
-          const [, source, destination] = line.trim().split(/\s+/);
-          return source === endpoint && destination === endpoint;
-        });
-        if (!hasMapping) {
-          await runAdb('-s', transport, 'reverse', endpoint, endpoint);
-        }
-      }
-    }
+    await restoreMappings(runAdb, transport, endpoints);
     return;
   }
   if (preferredTransport.includes(':') && !transports.includes(preferredTransport)) {
@@ -54,7 +45,8 @@ async function restoreReverse() {
   }
 }
 
+const restore = watchAll ? () => restoreDashboardDevices(runAdb, endpoints) : restoreReverse;
 while (true) {
-  await restoreReverse();
+  await restore();
   await delay(5_000);
 }

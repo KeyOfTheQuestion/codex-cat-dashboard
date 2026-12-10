@@ -78,10 +78,9 @@ public final class MainActivity extends Activity {
     private TextView tokenTime;
     private Quota fiveHours;
     private Quota weekly;
-    private LinearLayout workBuddyPanel;
-    private TextView workBuddyStatus;
-    private TextView workBuddyRemaining;
-    private TextView workBuddyUsed;
+    private LinearLayout creditPanels;
+    private CreditPanel workBuddy;
+    private CreditPanel doubao;
     private CatView cat;
     private CatVisitView visitView;
     private CatVisitLink visitLink;
@@ -324,22 +323,15 @@ public final class MainActivity extends Activity {
         spacer(limits, 8, 1);
         limits.addView(weekly.panel, new LinearLayout.LayoutParams(0, -1, 1));
         column.addView(limits, new LinearLayout.LayoutParams(-1, 0, 1));
-        workBuddyPanel = tile(0xff292a20);
-        LinearLayout workBuddyHeader = row();
-        workBuddyHeader.addView(label("WorkBuddy", 13, ORANGE, true),
-            new LinearLayout.LayoutParams(0, -2, 1));
-        workBuddyStatus = label("", 11, MUTED, false);
-        workBuddyHeader.addView(workBuddyStatus);
-        workBuddyPanel.addView(workBuddyHeader);
-        spacer(workBuddyPanel, 1, 4);
-        LinearLayout credits = row();
-        workBuddyRemaining = addCreditMetric(credits, "剩余积分", ORANGE);
-        workBuddyUsed = addCreditMetric(credits, "当前积分包已用", TEXT);
-        workBuddyPanel.addView(credits, -1, -2);
-        LinearLayout.LayoutParams workBuddyLayout = new LinearLayout.LayoutParams(-1, -2);
-        workBuddyLayout.topMargin = dp(8);
-        workBuddyPanel.setVisibility(View.GONE);
-        column.addView(workBuddyPanel, workBuddyLayout);
+        creditPanels = row();
+        workBuddy = new CreditPanel("WorkBuddy", "剩余积分", "当前积分包已用", ORANGE, 0xff292a20);
+        doubao = new CreditPanel("豆包工作", "可用额度", "未到期额度已用", MINT, SURFACE);
+        creditPanels.addView(workBuddy.panel, new LinearLayout.LayoutParams(0, -2, 1));
+        creditPanels.addView(doubao.panel, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams creditsLayout = new LinearLayout.LayoutParams(-1, -2);
+        creditsLayout.topMargin = dp(8);
+        creditPanels.setVisibility(View.GONE);
+        column.addView(creditPanels, creditsLayout);
         return column;
     }
 
@@ -352,6 +344,39 @@ public final class MainActivity extends Activity {
         metric.addView(value, -1, dp(29));
         row.addView(metric, new LinearLayout.LayoutParams(0, -2, 1));
         return value;
+    }
+
+    private final class CreditPanel {
+        final LinearLayout panel;
+        final TextView status = label("", 11, MUTED, false);
+        final TextView remaining;
+        final TextView used;
+
+        CreditPanel(String title, String availableTitle, String usedTitle, int accent, int background) {
+            panel = tile(background);
+            LinearLayout heading = row();
+            heading.addView(label(title, 13, accent, true), new LinearLayout.LayoutParams(0, -2, 1));
+            heading.addView(status);
+            panel.addView(heading);
+            spacer(panel, 1, 4);
+            LinearLayout credits = row();
+            remaining = addCreditMetric(credits, availableTitle, accent);
+            used = addCreditMetric(credits, usedTitle, TEXT);
+            panel.addView(credits, -1, -2);
+        }
+
+        void display(JSONObject data, String timestamp, boolean stale) {
+            panel.setVisibility(data != null ? View.VISIBLE : View.GONE);
+            if (data == null) {
+                return;
+            }
+            double available = data.optDouble("remaining");
+            double consumed = data.optDouble("used");
+            remaining.setText(Double.isFinite(available) ? NUMBERS.format(available) : "—");
+            used.setText(Double.isFinite(consumed) ? NUMBERS.format(consumed) : "—");
+            status.setTextColor(stale ? ORANGE : MUTED);
+            status.setText(timestamp);
+        }
     }
 
     private final class Quota {
@@ -517,7 +542,7 @@ public final class MainActivity extends Activity {
                 ? NUMBERS.format(tokenUsage.optLong("tokens")) : "—");
             tokensUpdated = tokenUsage.optLong("updatedAt");
         }
-        renderWorkBuddy(data.optJSONObject("workBuddy"));
+        renderCreditPanels(data.optJSONObject("workBuddy"), data.optJSONObject("doubao"));
         if (data.optBoolean("quotaError") || data.optBoolean("tokenError")) {
             connectionStatus("部分用量暂未更新 · 自动重试", ORANGE);
         } else if (quotaUpdated > 0 && tokensUpdated > 0) {
@@ -528,27 +553,30 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void renderWorkBuddy(JSONObject data) {
-        boolean visible = data != null;
-        workBuddyPanel.setVisibility(visible ? View.VISIBLE : View.GONE);
+    private void renderCreditPanels(JSONObject workBuddyData, JSONObject doubaoData) {
+        boolean visible = workBuddyData != null || doubaoData != null;
+        creditPanels.setVisibility(visible ? View.VISIBLE : View.GONE);
         dashboardTitle.setText(visible ? "AI 用量" : "Codex 用量");
         tokenLabel.setText(visible ? "Codex 今日 token" : "今日 token");
-        if (!visible) {
-            return;
+        LinearLayout.LayoutParams layout = (LinearLayout.LayoutParams) doubao.panel.getLayoutParams();
+        int gap = workBuddyData != null && doubaoData != null ? dp(8) : 0;
+        if (layout.getMarginStart() != gap) {
+            layout.setMarginStart(gap);
+            doubao.panel.setLayoutParams(layout);
         }
-        double remaining = data.optDouble("remaining");
-        double used = data.optDouble("used");
-        workBuddyRemaining.setText(Double.isFinite(remaining) ? NUMBERS.format(remaining) : "—");
-        workBuddyUsed.setText(Double.isFinite(used) ? NUMBERS.format(used) : "—");
-        long updated = data.optLong("updatedAt");
-        boolean stale = data.optBoolean("stale");
-        workBuddyStatus.setTextColor(stale ? ORANGE : MUTED);
-        if (updated <= 0) {
-            workBuddyStatus.setText("等待 WorkBuddy 数据");
-        } else {
-            String time = CLOCK.format(beijing(updated));
-            workBuddyStatus.setText(stale ? "上次 " + time + " · 暂未更新" : time + " 更新");
+
+        long workBuddyTime = workBuddyData == null ? 0 : workBuddyData.optLong("updatedAt");
+        boolean stale = workBuddyData != null && workBuddyData.optBoolean("stale");
+        String workBuddyTimestamp = "等待 WorkBuddy 数据";
+        if (workBuddyTime > 0) {
+            String time = CLOCK.format(beijing(workBuddyTime));
+            workBuddyTimestamp = stale ? "上次 " + time + " · 暂未更新" : time + " 更新";
         }
+        workBuddy.display(workBuddyData, workBuddyTimestamp, stale);
+
+        long doubaoTime = doubaoData == null ? 0 : doubaoData.optLong("updatedAt");
+        String doubaoTimestamp = doubaoTime > 0 ? "快照 " + RESET.format(beijing(doubaoTime)) : "额度快照";
+        doubao.display(doubaoData, doubaoTimestamp, false);
     }
 
     private void connectionStatus(String message, int color) {
@@ -595,7 +623,7 @@ public final class MainActivity extends Activity {
         tokens.setText("—");
         fiveHours.display(null);
         weekly.display(null);
-        renderWorkBuddy(null);
+        renderCreditPanels(null, null);
         connectionStatus("正在读取 Codex 用量", MUTED);
         if (foreground && !fetching) {
             fetchUsage();

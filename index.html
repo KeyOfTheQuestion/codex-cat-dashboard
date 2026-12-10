@@ -28,12 +28,11 @@
     max-width: 1080px;
     margin: 0 auto;
     display: grid;
-    grid-template-rows: auto 1fr auto auto;
+    grid-template-rows: auto 1fr;
     gap: clamp(8px, 2vh, 20px);
     padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
       max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   }
-  html:fullscreen main { transform: rotate(180deg); }
   header, footer, .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   header { padding: 0 2px; }
   h1, h2, p { margin: 0; }
@@ -56,6 +55,10 @@
     background: var(--surface);
   }
   .hero { background: #1a2b1b; border-color: #3c5133; }
+  .doubao { gap: 6px; padding: 8px 14px; }
+  .doubao .row { flex-wrap: wrap; }
+  .doubao dl { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
+  .doubao dd { margin: 2px 0 0; font-size: 20px; font-variant-numeric: tabular-nums; }
   .number {
     font-family: "Geist", "Geist Mono", "Noto Sans", "Roboto", sans-serif;
     font-variant-numeric: tabular-nums;
@@ -131,7 +134,6 @@
     color: var(--text);
     font-size: 13px;
   }
-  html:fullscreen dialog { transform: rotate(180deg); }
   dialog::backdrop { background: rgba(5, 9, 7, .78); }
   .reminder-settings-grid { display: grid; gap: 10px; margin-top: 10px; }
   .reminder-form { min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 9px; }
@@ -213,6 +215,16 @@
       <div class="track" id="weekly-track" aria-hidden="true"></div>
     </section>
   </div>
+  <section id="doubao" class="tile doubao" aria-labelledby="doubao-title" hidden>
+    <div class="row">
+      <h2 id="doubao-title">豆包工作</h2>
+      <p class="meta">额度快照 <time id="doubao-time"></time></p>
+    </div>
+    <dl>
+      <div><dt class="meta">可用额度</dt><dd id="doubao-remaining"></dd></div>
+      <div><dt class="meta">未到期额度已用</dt><dd id="doubao-used"></dd></div>
+    </dl>
+  </section>
   <section class="reminder-strip" id="reminder-strip" aria-label="桌面提醒">
     <p id="reminder-caption" role="status">正在读取提醒</p>
     <div class="reminder-actions">
@@ -299,6 +311,15 @@
       el(`${key}-reset`).textContent = window?.resetsAt ? resetTime.format(window.resetsAt) : '—';
       el(`${key}-track`).style.setProperty('--remaining', `${window?.remaining ?? 0}%`);
       el(`${key}-track`).dataset.low = Boolean(window && window.remaining <= 20);
+    }
+    const doubao = data?.doubao;
+    el('doubao').hidden = !doubao;
+    if (doubao) {
+      el('doubao-remaining').textContent = number.format(doubao.remaining);
+      el('doubao-used').textContent = number.format(doubao.used);
+      const capturedAt = el('doubao-time');
+      capturedAt.dateTime = new Date(doubao.updatedAt).toISOString();
+      capturedAt.textContent = resetTime.format(doubao.updatedAt);
     }
 
     let status = '实时更新';
